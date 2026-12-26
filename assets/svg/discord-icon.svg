@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#19A9EC"/>
+      <stop offset="100%" stop-color="#48C9F6"/>
+    </linearGradient>
+    <clipPath id="eggClip">
+      <path d="M256,170 C316,170 356,246 356,314 C356,378 312,422 256,422 C200,422 156,378 156,314 C156,246 196,170 256,170 Z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Clean vibrant sky backdrop (safe for Discord circle & squircle crop) -->
+  <rect width="512" height="512" fill="url(#bgSky)"/>
+
+  <!-- Subtle bottom ground glow shadow -->
+  <ellipse cx="256" cy="430" rx="88" ry="16" fill="#0B7AB5" opacity="0.26"/>
+
+  <g transform="rotate(-7 256 276)">
+    <!-- Minimalist Bunny Ears peeking behind the egg -->
+    <g transform="translate(210, 82) rotate(-14)">
+      <rect x="-24" y="0" width="48" height="128" rx="24" fill="#FFFFFF"/>
+      <rect x="-12" y="22" width="24" height="82" rx="12" fill="#FF8AB5"/>
+    </g>
+    <g transform="translate(302, 82) rotate(14)">
+      <rect x="-24" y="0" width="48" height="128" rx="24" fill="#F2F6F9"/>
+      <rect x="-12" y="22" width="24" height="82" rx="12" fill="#FF8AB5"/>
+    </g>
+
+    <!-- Egg base silhouette -->
+    <path d="M256,170 C316,170 356,246 356,314 C356,378 312,422 256,422 C200,422 156,378 156,314 C156,246 196,170 256,170 Z" fill="#FFFFFF"/>
+
+    <!-- Bold flat Easter stripes clipped cleanly inside the egg -->
+    <g clip-path="url(#eggClip)">
+      <rect x="140" y="256" width="232" height="36" fill="#FF0060"/>
+      <rect x="140" y="292" width="232" height="26" fill="#EEFDA5"/>
+      <rect x="140" y="318" width="232" height="32" fill="#00CC81"/>
+      <!-- Soft right-side flat two-tone shadow -->
+      <rect x="256" y="160" width="120" height="280" fill="#000000" opacity="0.08"/>
+      <!-- Tiny crisp specular highlight on left -->
+      <ellipse cx="206" cy="222" rx="12" ry="20" transform="rotate(24 206 222)" fill="#FFFFFF" opacity="0.65"/>
+    </g>
+  </g>
+</svg>

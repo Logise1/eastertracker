@@ -1,0 +1,110 @@
+/* ==========================================================================
+   ANIMATIONS.CSS — Vida ambiental de la aldea primaveral, transiciones y pétalos
+   ========================================================================== */
+
+@keyframes dot-bounce {
+  0%, 70%, 100% { transform: translateY(0) scale(1, 1); }
+  28% { transform: translateY(-20px) scale(0.92, 1.1); }
+  52% { transform: translateY(2px) scale(1.16, 0.84); }
+}
+
+@keyframes bunny-tap-pop {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-14px) scale(1.06, 0.96); }
+  70% { transform: translateY(2px) scale(0.98, 1.02); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes ticket-roll-in {
+  0% { transform: translateY(65%); opacity: 0; }
+  100% { transform: translateY(0%); opacity: 1; }
+}
+
+@keyframes ticket-roll-out {
+  0% { transform: translateY(0%); opacity: 1; }
+  100% { transform: translateY(-65%); opacity: 0; }
+}
+
+@keyframes petal-fall {
+  0% {
+    transform: translate3d(0, -20px, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  88% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(var(--petal-drift, 90px), 104vh, 0) rotate(320deg);
+    opacity: 0;
+  }
+}
+
+@keyframes egg-wiggle {
+  0%, 100% { transform: translateY(-4px) scale(1.16) rotate(0deg); }
+  25% { transform: translateY(-6px) scale(1.18) rotate(-10deg); }
+  75% { transform: translateY(-6px) scale(1.18) rotate(10deg); }
+}
+
+@keyframes speech-pop {
+  0% { transform: translate(-50%, -82%) scale(0.75); opacity: 0; }
+  100% { transform: translate(-50%, -100%) scale(1); opacity: 1; }
+}
+
+/* Animaciones del mapa y HUD */
+@keyframes bunny-flight-bob {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-8px) rotate(1.5deg); }
+}
+
+@keyframes trail-pop {
+  0% { transform: translateY(0) scale(0.7) rotate(0deg); opacity: 0.95; }
+  100% { transform: translateY(22px) scale(0.25) rotate(160deg); opacity: 0; }
+}
+
+@keyframes pin-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(245, 0, 87, 0.55); }
+  75% { box-shadow: 0 0 0 18px rgba(245, 0, 87, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 0, 87, 0); }
+}
+
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255, 0, 48, 0.7); }
+  70% { box-shadow: 0 0 0 7px rgba(255, 0, 48, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 0, 48, 0); }
+}
+
+@keyframes music-ring {
+  0% { transform: scale(0.95); opacity: 0.9; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+.feed-caption.is-updating {
+  animation: caption-slide-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes caption-slide-in {
+  0% { transform: translateY(12px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.polaroid-front.is-swap {
+  animation: polaroid-pop 0.35s cubic-bezier(0.2, 1.35, 0.4, 1);
+}
+
+@keyframes polaroid-pop {
+  0% { transform: scale(0.94) rotate(-2deg); opacity: 0.72; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

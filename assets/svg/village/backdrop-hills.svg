@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 810" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="springSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#29B6F6"/>
+      <stop offset="55%" stop-color="#7FD3FA"/>
+      <stop offset="100%" stop-color="#DFF5FE"/>
+    </linearGradient>
+    <linearGradient id="hillBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7BC96F"/>
+      <stop offset="100%" stop-color="#5FB65B"/>
+    </linearGradient>
+    <linearGradient id="hillMid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A6DA7B"/>
+      <stop offset="100%" stop-color="#8CCB63"/>
+    </linearGradient>
+    <linearGradient id="hillFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D4EC9E"/>
+      <stop offset="100%" stop-color="#B8DE7E"/>
+    </linearGradient>
+    <linearGradient id="plazaRoad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#EAE1CE"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1440" height="810" fill="url(#springSky)"/>
+  <path d="M-40,518 Q310,436 720,492 Q1130,548 1480,448 L1480,820 L-40,820 Z" fill="url(#hillBack)"/>
+  <path d="M-40,556 Q390,520 740,548 Q1110,574 1480,498 L1480,820 L-40,820 Z" fill="url(#hillMid)"/>
+  <path d="M-40,618 Q340,586 720,602 Q1100,618 1480,580 L1480,820 L-40,820 Z" fill="url(#hillFront)"/>
+  <path d="M-40,722 Q350,662 720,654 Q1090,646 1480,710 L1480,820 L-40,820 Z" fill="url(#plazaRoad)"/>
+</svg>
