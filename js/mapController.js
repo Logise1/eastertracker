@@ -247,7 +247,7 @@ export class MapController {
       interactive: false
     }).addTo(this.map);
 
-    // Compact Bunny marker centered at [27, 27] so the trail attaches right behind its center
+    // TEBCC rabbit map marker centered at [27, 27]
     const bunnyIcon = window.L.divIcon({
       className: 'bunny-marker-wrap',
       iconSize: [54, 54],
@@ -257,7 +257,7 @@ export class MapController {
           <div class="bunny-trail-confetti" aria-hidden="true">
             <i></i><i></i><i></i><i></i>
           </div>
-          <img class="bunny-marker-img" src="./assets/svg/bunny.svg" alt="Easter Bunny" />
+          <img class="bunny-marker-img" src="./assets/tebcc-rabbit.png" alt="Easter Bunny" />
         </div>
       `
     });
@@ -327,13 +327,12 @@ export class MapController {
       this.bunnyInnerEl.classList.toggle('is-flying', Boolean(phase === 'live' && isFlying));
     }
 
-    // bunny.svg natively faces LEFT (West: eye at x=6.8, tail at x=27).
-    // Flip scaleX(-1) when heading East (> 0); keep scaleX(1) when heading West (< 0).
+    // Subtle flight lean toward travel direction for the front-facing TEBCC rabbit
     if (this.bunnyImgEl && Math.abs(headingLngDelta) > 0.005) {
-      const dir = headingLngDelta < 0 ? 1 : -1;
+      const dir = isFlying ? (headingLngDelta < 0 ? -1 : 1) : 0;
       if (dir !== this.lastHeadingDir) {
         this.lastHeadingDir = dir;
-        this.bunnyImgEl.style.transform = `scaleX(${dir})`;
+        this.bunnyImgEl.style.transform = dir === 0 ? 'rotate(0deg)' : `rotate(${dir * 7}deg)`;
       }
     }
 
