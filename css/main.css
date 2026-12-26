@@ -617,8 +617,8 @@ svg {
 
 .bunny-marker-inner {
   position: relative;
-  width: 54px;
-  height: 54px;
+  width: 72px;
+  height: 72px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -629,8 +629,8 @@ svg {
 }
 
 .bunny-marker-img {
-  width: 48px;
-  height: 48px;
+  width: 66px;
+  height: 66px;
   object-fit: contain;
   transition: transform 0.16s ease;
 }

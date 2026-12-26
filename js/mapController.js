@@ -247,11 +247,11 @@ export class MapController {
       interactive: false
     }).addTo(this.map);
 
-    // TEBCC rabbit map marker centered at [27, 27]
+    // TEBCC rabbit map marker centered at [36, 36]
     const bunnyIcon = window.L.divIcon({
       className: 'bunny-marker-wrap',
-      iconSize: [54, 54],
-      iconAnchor: [27, 27],
+      iconSize: [72, 72],
+      iconAnchor: [36, 36],
       html: `
         <div class="bunny-marker-inner">
           <div class="bunny-trail-confetti" aria-hidden="true">
