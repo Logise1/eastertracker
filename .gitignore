@@ -1,0 +1,5 @@
+# Keep only the final rendered promo video
+promo/*
+!promo/out/
+promo/out/*
+!promo/out/easter-tracker-promo.mp4
