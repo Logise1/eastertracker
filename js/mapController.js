@@ -254,10 +254,13 @@ export class MapController {
       iconAnchor: [36, 36],
       html: `
         <div class="bunny-marker-inner">
+          <span class="bunny-hop-shadow" aria-hidden="true"></span>
           <div class="bunny-trail-confetti" aria-hidden="true">
             <i></i><i></i><i></i><i></i>
           </div>
-          <img class="bunny-marker-img" src="./assets/tebcc-rabbit.png" alt="Easter Bunny" />
+          <span class="bunny-hop-body">
+            <img class="bunny-marker-img" src="./assets/tebcc-rabbit.png" alt="Easter Bunny" />
+          </span>
         </div>
       `
     });
