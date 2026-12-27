@@ -54,6 +54,18 @@ function buildGeodesicArcSegments(a, b, steps = GEODESIC_STEPS) {
   return segments;
 }
 
+/** Shifts a geodesic segment array by multiples of 360° so it always renders in the same world copy as `refLng`. */
+function alignSegmentsToLng(segments, refLng) {
+  if (!segments || segments.length === 0 || !Number.isFinite(refLng)) return segments;
+  return segments.map((seg) => {
+    if (seg.length === 0) return seg;
+    const midLng = seg[Math.floor(seg.length / 2)][1];
+    const shift = Math.round((refLng - midLng) / 360) * 360;
+    if (shift === 0) return seg;
+    return seg.map(([lat, lng]) => [lat, lng + shift]);
+  });
+}
+
 function haversineKm(lat1, lng1, lat2, lng2) {
   const toRad = Math.PI / 180;
   const dLat = (lat2 - lat1) * toRad;
@@ -109,6 +121,9 @@ export class MapController {
 
     this.activeTrailLine = null;
     this.tailLines = [];
+    this.trailRenderer = null;
+    this.pendingTrailRefresh = false;
+    this.moveTimer = null;
     this.visitedPinsLayer = null;
     this.workshopMarker = null;
     this.nextStopMarker = null;
@@ -190,8 +205,11 @@ export class MapController {
       .addAttribution('Map &copy; <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a> &middot; &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>')
       .addTo(this.map);
 
-    // Pre-allocate fading geodesic trail polylines (exact StopManager pattern from Santa Tracker)
+    // Pre-allocate fading geodesic trail polylines on a wide-padding SVG renderer so lines never clip during zoom
+    this.trailRenderer = window.L.svg({ padding: 1.0 });
+
     this.activeTrailLine = window.L.polyline([], {
+      renderer: this.trailRenderer,
       color: TRAIL_COLOR,
       weight: TRAIL_WEIGHT,
       opacity: 0.95,
@@ -203,6 +221,7 @@ export class MapController {
     this.tailLines = [];
     for (let i = 0; i < TRAIL_LENGTH; i += 1) {
       const line = window.L.polyline([], {
+        renderer: this.trailRenderer,
         color: TRAIL_COLOR,
         weight: TRAIL_WEIGHT,
         opacity: Math.max(0.06, 1 - (i + 1) / (TRAIL_LENGTH + 1)),
@@ -290,6 +309,18 @@ export class MapController {
 
     this.map.on('zoomend', () => {
       this.isZooming = false;
+      this.isProgrammaticMove = false;
+      if (this.moveTimer) {
+        clearTimeout(this.moveTimer);
+        this.moveTimer = null;
+      }
+      // Re-project trail cleanly after zoom animation settles
+      this.pendingTrailRefresh = true;
+    });
+
+    this.map.on('dragend', () => {
+      // Re-align trail if the user dragged across ±180° world copies
+      this.pendingTrailRefresh = true;
     });
 
     this.#setFollowBunny(true);
@@ -354,37 +385,44 @@ export class MapController {
     }
 
     const visibleTo = visitedStops ? visitedStops.length - 1 : -1;
+    const centerLng = this.map.getCenter().lng;
 
-    // Update active front leg at 60fps without recreating layers
-    if (phase === 'live' && isFlying && visibleTo >= 0) {
-      const originStop = visitedStops[visibleTo];
-      this.activeTrailLine.setLatLngs(buildGeodesicArcSegments(originStop, { lat, lng }));
-    } else {
-      this.activeTrailLine.setLatLngs([]);
-    }
-
-    // Update the 20-leg fading tail & visited pins ONLY when `visibleTo` or `phase` changes
-    if (visibleTo !== this.lastVisibleTo || phase !== this.lastRenderedPhase) {
-      this.lastVisibleTo = visibleTo;
-      this.lastRenderedPhase = phase;
-
-      if (phase === 'live' || phase === 'completed') {
-        const usable = Math.min(Math.max(0, visibleTo), TRAIL_LENGTH);
-        let i = 0;
-        for (; i < usable; i += 1) {
-          const fromStop = visitedStops[visibleTo - i - 1];
-          const toStop = visitedStops[visibleTo - i];
-          this.tailLines[i].setLatLngs(buildGeodesicArcSegments(fromStop, toStop));
-        }
-        for (; i < TRAIL_LENGTH; i += 1) {
-          this.tailLines[i].setLatLngs([]);
-        }
-        this.#drawVisitedPins(visitedStops);
+    // Avoid mutating SVG path geometry mid-zoom animation (causes Leaflet to clip/hide the line)
+    if (!this.isZooming) {
+      if (phase === 'live' && isFlying && visibleTo >= 0) {
+        const originStop = visitedStops[visibleTo];
+        const segs = alignSegmentsToLng(buildGeodesicArcSegments(originStop, { lat, lng }), centerLng);
+        this.activeTrailLine.setLatLngs(segs);
       } else {
-        for (let i = 0; i < TRAIL_LENGTH; i += 1) {
-          this.tailLines[i].setLatLngs([]);
+        this.activeTrailLine.setLatLngs([]);
+      }
+
+      // Update the 20-leg fading tail & visited pins when `visibleTo`, `phase`, or zoom/world copy settles
+      if (visibleTo !== this.lastVisibleTo || phase !== this.lastRenderedPhase || this.pendingTrailRefresh) {
+        const pinsNeedRedraw = visibleTo !== this.lastVisibleTo || phase !== this.lastRenderedPhase;
+        this.lastVisibleTo = visibleTo;
+        this.lastRenderedPhase = phase;
+        this.pendingTrailRefresh = false;
+
+        if (phase === 'live' || phase === 'completed') {
+          const usable = Math.min(Math.max(0, visibleTo), TRAIL_LENGTH);
+          let i = 0;
+          for (; i < usable; i += 1) {
+            const fromStop = visitedStops[visibleTo - i - 1];
+            const toStop = visitedStops[visibleTo - i];
+            const segs = alignSegmentsToLng(buildGeodesicArcSegments(fromStop, toStop), centerLng);
+            this.tailLines[i].setLatLngs(segs);
+          }
+          for (; i < TRAIL_LENGTH; i += 1) {
+            this.tailLines[i].setLatLngs([]);
+          }
+          if (pinsNeedRedraw) this.#drawVisitedPins(visitedStops);
+        } else {
+          for (let i = 0; i < TRAIL_LENGTH; i += 1) {
+            this.tailLines[i].setLatLngs([]);
+          }
+          if (pinsNeedRedraw) this.visitedPinsLayer.clearLayers();
         }
-        this.visitedPinsLayer.clearLayers();
       }
     }
 
@@ -395,16 +433,19 @@ export class MapController {
 
       if (!this.userZoomed && frameKey !== this.lastFrameKey && targetZoom !== this.map.getZoom()) {
         this.lastFrameKey = frameKey;
+        if (this.moveTimer) clearTimeout(this.moveTimer);
         this.isProgrammaticMove = true;
         this.isZooming = true;
         this.map.flyTo([lat, lng], targetZoom, {
           duration: 0.8,
           easeLinearity: 0.25
         });
-        setTimeout(() => {
+        this.moveTimer = setTimeout(() => {
           this.isProgrammaticMove = false;
           this.isZooming = false;
-        }, 850);
+          this.moveTimer = null;
+          this.pendingTrailRefresh = true;
+        }, 900);
       } else {
         this.lastFrameKey = frameKey;
         this.isProgrammaticMove = true;
