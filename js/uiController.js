@@ -209,52 +209,28 @@ export function renderCountdownCells(parts) {
   `;
 }
 
-/** Populates the purple navigation drawer with real SVG icons (no postcards page). */
-export function populateMenuDrawer(gridEl, landmarks = [], onSelectLandmark = null) {
+/** Populates the purple navigation drawer with navigation + minigames only (no cities). */
+export function populateMenuDrawer(gridEl) {
   if (!gridEl) return;
 
   const navCards = [
     { href: './tracker.html', title: 'Track Live', sub: 'Real-time world map', color: '#f50057', wide: true, img: './assets/svg/bunny.svg' },
-    { href: './index.html', title: 'Easter Village', sub: 'Home page', color: '#00cc81', icon: 'home' }
+    { href: './index.html', title: 'Easter Village', sub: 'Home page', color: '#00cc81', icon: 'home' },
+    { href: './stack.html', title: 'Egg Stack', sub: '3D minigame', color: '#ff9802', icon: 'egg' }
   ];
 
-  const html = [];
-  for (const card of navCards) {
+  const html = navCards.map((card) => {
     const media = card.img ? `<img src="${card.img}" alt="" />` : getIconImg(card.icon);
-    html.push(`
+    return `
       <a class="menu-card ${card.wide ? 'menu-card-wide' : ''}" href="${card.href}" style="background:${card.color}">
         <span class="menu-card-icon">${media}</span>
         <span class="menu-card-label">${escapeHtml(card.title)}</span>
         <span class="menu-card-sub">${escapeHtml(card.sub)}</span>
       </a>
-    `);
-  }
-
-  for (const lm of landmarks.slice(0, 9)) {
-    const href = `./tracker.html?city=${encodeURIComponent(lm.key)}`;
-    html.push(`
-      <a class="menu-card" href="${href}" data-landmark-key="${escapeHtml(lm.key)}" style="background:${lm.color}">
-        <span class="menu-card-icon">${getIconImg(lm.iconKey)}</span>
-        <span class="menu-card-label">${escapeHtml(lm.label)}</span>
-        <span class="menu-card-sub">${escapeHtml(lm.continent)}</span>
-      </a>
-    `);
-  }
+    `;
+  });
 
   gridEl.innerHTML = html.join('');
-
-  if (onSelectLandmark) {
-    gridEl.querySelectorAll('[data-landmark-key]').forEach((link) => {
-      link.addEventListener('click', (e) => {
-        const key = link.getAttribute('data-landmark-key');
-        const found = landmarks.find((l) => l.key === key);
-        if (found) {
-          e.preventDefault();
-          onSelectLandmark(found);
-        }
-      });
-    });
-  }
 }
 
 export function initSharedChrome(audio) {

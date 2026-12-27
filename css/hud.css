@@ -1171,12 +1171,13 @@
 .modal-close-red:active { transform: translateY(2px); box-shadow: none; }
 
 .menu-cards-grid {
-  max-width: 1260px;
+  max-width: 960px;
   width: 100%;
   margin: 18px auto 36px;
   padding: 0 24px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(185px, 210px));
+  justify-content: center;
   gap: 18px;
 }
 

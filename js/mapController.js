@@ -8,12 +8,12 @@
 
 import { EASTER_ISLAND_COORDS, friendlyStopName, shortestLngDelta, sphericalInterpolate } from './routeManager.js';
 
-const ESRI_OCEAN_BASE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}';
-const ESRI_OCEAN_REF_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}';
+const ESRI_IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_BOUNDARIES_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 const ESRI_STREET_FALLBACK_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
-const TRAIL_COLOR = '#22a528';
-const TRAIL_WEIGHT = 2.6;
+const TRAIL_COLOR = '#2be856';
+const TRAIL_WEIGHT = 3;
 const TRAIL_LENGTH = 20;
 const GEODESIC_STEPS = 14;
 const EGG_DOT_COLORS = ['#ff0060', '#ffc100', '#29b6f6', '#ad00ad', '#00cc81', '#ff7043'];
@@ -158,15 +158,15 @@ export class MapController {
     labelsPane.style.zIndex = '250';
     labelsPane.classList.add('st-labels-pane');
 
-    this.tileLayer = window.L.tileLayer(ESRI_OCEAN_BASE_URL, {
+    this.tileLayer = window.L.tileLayer(ESRI_IMAGERY_URL, {
       pane: 'stBaseColorPane',
-      maxNativeZoom: 10,
+      maxNativeZoom: 18,
       maxZoom: 12
     }).addTo(this.map);
 
-    this.labelsLayer = window.L.tileLayer(ESRI_OCEAN_REF_URL, {
+    this.labelsLayer = window.L.tileLayer(ESRI_BOUNDARIES_URL, {
       pane: 'stLabelsPane',
-      maxNativeZoom: 10,
+      maxNativeZoom: 18,
       maxZoom: 12
     }).addTo(this.map);
 
