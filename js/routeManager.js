@@ -31,7 +31,57 @@ function loadDebugClock() {
   return null;
 }
 
-let debugClock = loadDebugClock();
+function parseDebugTargetMs(input) {
+  if (typeof input === 'string') {
+    const key = input.trim().toLowerCase();
+    const baseLaunch = nextRealEasterLaunchMs();
+    if (key === 'launch' || key === 'start') return baseLaunch + 60 * 1000;
+    if (key === 'prelaunch') return baseLaunch - 30 * 60 * 1000;
+    if (key === 'midflight' || key === 'live') return baseLaunch + 12 * 3600 * 1000;
+    if (key === 'end' || key === 'completed') return baseLaunch + 24.5 * 3600 * 1000;
+    if (/^\d{9,13}$/.test(key)) {
+      const n = Number(key);
+      return n < 1e11 ? n * 1000 : n;
+    }
+    return Date.parse(input);
+  }
+  if (input instanceof Date) return input.getTime();
+  if (typeof input === 'number') return input < 1e11 ? input * 1000 : input;
+  return NaN;
+}
+
+function loadDebugClockFromUrl() {
+  if (typeof window === 'undefined' || !window.location?.search) return { active: false, clock: null };
+  const params = new URLSearchParams(window.location.search);
+  const rawDate = params.get('date') ?? params.get('d') ?? params.get('t');
+  const rawReset = params.has('reset');
+  if (rawReset || (rawDate && ['reset', 'real'].includes(rawDate.trim().toLowerCase()))) {
+    try {
+      window.localStorage.removeItem(DEBUG_CLOCK_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    return { active: true, clock: null };
+  }
+  if (!rawDate) return { active: false, clock: null };
+
+  const targetMs = parseDebugTargetMs(rawDate);
+  if (!Number.isFinite(targetMs)) {
+    console.warn(`[EasterTracker] Invalid URL date "${rawDate}". Try ?date=launch, ?date=midflight, ?date=prelaunch, ?date=end, or ?date=2027-03-27T12:00:00Z`);
+    return { active: false, clock: null };
+  }
+
+  const rawSpeed = Number(params.get('speed'));
+  const speed = Number.isFinite(rawSpeed) && rawSpeed > 0 ? rawSpeed : 1;
+  console.info(`[EasterTracker] URL debug date active: ${new Date(targetMs).toISOString()} (${speed}x). Remove ?date=... to return to real time.`);
+  return {
+    active: true,
+    clock: { targetMs, anchorMs: Date.now(), speed }
+  };
+}
+
+const urlClock = loadDebugClockFromUrl();
+let debugClock = urlClock.active ? urlClock.clock : loadDebugClock();
 
 /** Returns real Date.now() or the active simulated debug timestamp (advancing in real time). */
 export function getNowMs() {
@@ -57,27 +107,7 @@ export function setDebugDate(input, speed = 1) {
     return resetDebugDate();
   }
 
-  let targetMs;
-  if (typeof input === 'string') {
-    const key = input.trim().toLowerCase();
-    const baseLaunch = nextRealEasterLaunchMs();
-    if (key === 'launch' || key === 'start') {
-      targetMs = baseLaunch + 60 * 1000;
-    } else if (key === 'prelaunch') {
-      targetMs = baseLaunch - 30 * 60 * 1000;
-    } else if (key === 'midflight' || key === 'live') {
-      targetMs = baseLaunch + 12 * 3600 * 1000;
-    } else if (key === 'end' || key === 'completed') {
-      targetMs = baseLaunch + 24.5 * 3600 * 1000;
-    } else {
-      targetMs = Date.parse(input);
-    }
-  } else if (input instanceof Date) {
-    targetMs = input.getTime();
-  } else if (typeof input === 'number') {
-    // Support both Unix seconds (10 digits) and milliseconds (13 digits)
-    targetMs = input < 1e11 ? input * 1000 : input;
-  }
+  const targetMs = parseDebugTargetMs(input);
 
   if (!Number.isFinite(targetMs)) {
     console.warn('[EasterTracker] Invalid date. Example: setDebugDate("2027-03-27T12:00:00Z") or setDebugDate("launch")');
