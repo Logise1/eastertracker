@@ -216,7 +216,8 @@ export function populateMenuDrawer(gridEl) {
   const navCards = [
     { href: './tracker.html', title: 'Track Live', sub: 'Real-time world map', color: '#f50057', wide: true, img: './assets/svg/bunny.svg' },
     { href: './index.html', title: 'Easter Village', sub: 'Home page', color: '#00cc81', icon: 'home' },
-    { href: './stack.html', title: 'Egg Stack', sub: '3D minigame', color: '#ff9802', icon: 'egg' }
+    { href: './stack.html', title: 'Egg Stack', sub: '3D minigame', color: '#ff9802', icon: 'egg' },
+    { href: './catch.html', title: 'Egg Catch', sub: '3D minigame', color: '#26c6da', icon: 'carrot' }
   ];
 
   const html = navCards.map((card) => {
