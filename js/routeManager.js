@@ -9,11 +9,124 @@
 const ROUTE_URL = './assets/data/route.json';
 const SANTA_PHOTOS_URL = './assets/data/santa-photos.json';
 const DEBUG_CLOCK_KEY = 'et_debug_clock';
+const SERVER_RESYNC_MS = 5 * 60 * 1000;
 export const EASTER_ISLAND_COORDS = { lat: -27.1044228, lng: -109.2489683 };
+
+const IS_LOCAL_DEV = typeof window !== 'undefined' && (
+  window.location.hostname === 'localhost' ||
+  window.location.hostname === '127.0.0.1' ||
+  window.location.hostname === '[::1]' ||
+  window.location.protocol === 'file:'
+);
 
 const activeRouteManagers = new Set();
 
+// Monotonic server-synced UTC clock (immune to local device date/time changes)
+let serverTimeAnchor = null; // { serverMs, perfMs, source }
+let serverSyncTimer = null;
+
+function setServerAnchor(serverMs, source) {
+  if (!Number.isFinite(serverMs) || serverMs <= 0) return false;
+  serverTimeAnchor = {
+    serverMs,
+    perfMs: performance.now(),
+    source
+  };
+  return true;
+}
+
+function getTrustedNowMs() {
+  if (serverTimeAnchor) {
+    return serverTimeAnchor.serverMs + (performance.now() - serverTimeAnchor.perfMs);
+  }
+  return Date.now();
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+  const ctrl = new AbortController();
+  const id = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+/** Syncs the app clock against trusted server UTC time (same-origin Date header + API fallbacks). */
+export async function syncServerTime(existingResponse = null) {
+  // 1. Same-origin HTTP Date header from route.json (fast, zero CORS, served by GitHub Pages CDN)
+  try {
+    const dateHdr = existingResponse?.headers?.get('date');
+    if (dateHdr) {
+      const ms = Date.parse(dateHdr);
+      if (setServerAnchor(ms, 'server-header')) {
+        return serverTimeAnchor;
+      }
+    }
+    const headRes = await fetchWithTimeout(`${ROUTE_URL}?_t=${Date.now()}`, {
+      method: 'HEAD',
+      cache: 'no-store'
+    });
+    const headDate = headRes.headers.get('date');
+    if (headDate) {
+      const ms = Date.parse(headDate);
+      if (setServerAnchor(ms, 'server-head')) {
+        return serverTimeAnchor;
+      }
+    }
+  } catch {
+    // Fall through to external UTC APIs
+  }
+
+  // 2. Fallback: timeapi.io
+  try {
+    const res = await fetchWithTimeout('https://timeapi.io/api/time/current/zone?timeZone=UTC', {
+      cache: 'no-store'
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const iso = data?.dateTime ? `${data.dateTime.replace(/Z?$/, '')}Z` : '';
+      const ms = Date.parse(iso);
+      if (setServerAnchor(ms, 'timeapi.io')) {
+        return serverTimeAnchor;
+      }
+    }
+  } catch {
+    // Fall through
+  }
+
+  // 3. Fallback: worldtimeapi.org
+  try {
+    const res = await fetchWithTimeout('https://worldtimeapi.org/api/timezone/Etc/UTC', {
+      cache: 'no-store'
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const ms = Number.isFinite(data?.unixtime) ? data.unixtime * 1000 : Date.parse(data?.datetime || '');
+      if (setServerAnchor(ms, 'worldtimeapi.org')) {
+        return serverTimeAnchor;
+      }
+    }
+  } catch {
+    // Offline fallback stays on existing anchor or Date.now()
+  }
+
+  return serverTimeAnchor;
+}
+
+function startPeriodicServerSync() {
+  if (typeof window === 'undefined' || serverSyncTimer) return;
+  serverSyncTimer = window.setInterval(async () => {
+    const prev = getTrustedNowMs();
+    const anchor = await syncServerTime();
+    if (anchor && Math.abs(getTrustedNowMs() - prev) > 60 * 1000) {
+      activeRouteManagers.forEach((rm) => rm.resyncToCurrentClock());
+    }
+  }, SERVER_RESYNC_MS);
+}
+
 function loadDebugClock() {
+  if (!IS_LOCAL_DEV) return null;
   try {
     const raw = window.localStorage.getItem(DEBUG_CLOCK_KEY);
     if (!raw) return null;
@@ -51,6 +164,7 @@ function parseDebugTargetMs(input) {
 }
 
 function loadDebugClockFromUrl() {
+  if (!IS_LOCAL_DEV) return { active: false, clock: null };
   if (typeof window === 'undefined' || !window.location?.search) return { active: false, clock: null };
   const params = new URLSearchParams(window.location.search);
   const rawDate = params.get('date') ?? params.get('d') ?? params.get('t');
@@ -76,33 +190,39 @@ function loadDebugClockFromUrl() {
   console.info(`[EasterTracker] URL debug date active: ${new Date(targetMs).toISOString()} (${speed}x). Remove ?date=... to return to real time.`);
   return {
     active: true,
-    clock: { targetMs, anchorMs: Date.now(), speed }
+    clock: { targetMs, anchorMs: performance.now(), speed }
   };
 }
 
 const urlClock = loadDebugClockFromUrl();
 let debugClock = urlClock.active ? urlClock.clock : loadDebugClock();
 
-/** Returns real Date.now() or the active simulated debug timestamp (advancing in real time). */
+/** Returns trusted server-synced UTC time (or local-only debug clock during dev). */
 export function getNowMs() {
-  if (!debugClock) return Date.now();
-  return debugClock.targetMs + (Date.now() - debugClock.anchorMs) * debugClock.speed;
+  if (IS_LOCAL_DEV && debugClock) {
+    return debugClock.targetMs + (performance.now() - debugClock.anchorMs) * debugClock.speed;
+  }
+  return getTrustedNowMs();
 }
 
 function nextRealEasterLaunchMs() {
-  const realYear = new Date().getUTCFullYear();
+  const nowMs = getTrustedNowMs();
+  const realYear = new Date(nowMs).getUTCFullYear();
   for (let y = realYear; y <= realYear + 2; y += 1) {
     const launch = computeEasterSundayUTC(y) - 15 * 3600 * 1000;
-    if (Date.now() <= launch + 90600 * 1000) return launch;
+    if (nowMs <= launch + 90600 * 1000) return launch;
   }
   return computeEasterSundayUTC(realYear + 1) - 15 * 3600 * 1000;
 }
 
 /**
- * Console debug command: set any date/time (ISO string, Date, Unix timestamp, or
- * shortcuts: 'prelaunch', 'launch', 'midflight', 'end', 'reset').
+ * Local-dev console debug command (disabled on production hosts so users can't spoof launch).
  */
 export function setDebugDate(input, speed = 1) {
+  if (!IS_LOCAL_DEV) {
+    console.warn('[EasterTracker] Debug dates are disabled in production. Time is synced from server UTC.');
+    return null;
+  }
   if (input === null || input === undefined || input === 'reset' || input === 'real') {
     return resetDebugDate();
   }
@@ -115,7 +235,7 @@ export function setDebugDate(input, speed = 1) {
   }
 
   const spd = Number.isFinite(Number(speed)) && Number(speed) > 0 ? Number(speed) : 1;
-  debugClock = { targetMs, anchorMs: Date.now(), speed: spd };
+  debugClock = { targetMs, anchorMs: performance.now(), speed: spd };
   try {
     window.localStorage.setItem(DEBUG_CLOCK_KEY, JSON.stringify(debugClock));
   } catch {
@@ -137,17 +257,19 @@ export function resetDebugDate() {
     // Ignore storage errors
   }
   activeRouteManagers.forEach((rm) => rm.resyncToCurrentClock());
-  window.dispatchEvent(new CustomEvent('easter:debugdate', { detail: { nowMs: Date.now(), reset: true } }));
-  const iso = new Date().toISOString();
-  console.info(`[EasterTracker] Restored real system clock: ${iso}`);
+  window.dispatchEvent(new CustomEvent('easter:debugdate', { detail: { nowMs: getNowMs(), reset: true } }));
+  const iso = new Date(getNowMs()).toISOString();
+  console.info(`[EasterTracker] Restored real clock: ${iso}`);
   return iso;
 }
 
 export function getDebugDate() {
   return {
-    debugActive: Boolean(debugClock),
+    debugActive: Boolean(IS_LOCAL_DEV && debugClock),
+    serverSynced: Boolean(serverTimeAnchor),
+    timeSource: serverTimeAnchor?.source ?? 'local-fallback',
     currentISO: new Date(getNowMs()).toISOString(),
-    speed: debugClock?.speed ?? 1
+    speed: (IS_LOCAL_DEV && debugClock?.speed) ? debugClock.speed : 1
   };
 }
 
@@ -308,12 +430,17 @@ export class RouteManager {
 
   async load() {
     const [res, photosRes] = await Promise.all([
-      fetch(ROUTE_URL),
+      fetch(`${ROUTE_URL}?_t=${Date.now()}`, { cache: 'no-store' }),
       fetch(SANTA_PHOTOS_URL).catch(() => null)
     ]);
     if (!res.ok) {
       throw new Error(`Could not load route (${res.status}).`);
     }
+
+    // Lock clock to authoritative server UTC time before computing route state
+    await syncServerTime(res);
+    startPeriodicServerSync();
+
     const json = await res.json();
     const list = Array.isArray(json.destinations) ? json.destinations : [];
     if (list.length === 0) {
