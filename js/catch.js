@@ -41,6 +41,8 @@ const CATCH_Y = 1.18;
 const SPAWN_Y = 7.15;
 const GROUND_Y = 0;
 const GROUND_HIT_Y = 0.52;
+const BASKET_RIM = 1.34;
+const CATCH_R_BASE = 0.9;
 
 const audio = new AudioManager();
 audio.autoResume();
@@ -151,6 +153,11 @@ const CAM_POS = new THREE.Vector3(13.7, 4.25, 1.85);
 const CAM_LOOK = new THREE.Vector3(0, 1.92, 0);
 const camRight = new THREE.Vector3(1, 0, 0);
 const camDepth = new THREE.Vector3(0, 0, 1);
+let basketBaseScale = 0.82;
+
+function isPortraitView() {
+  return window.innerWidth / Math.max(1, window.innerHeight) < 0.78;
+}
 
 function refreshCameraBasis() {
   camera.position.copy(CAM_POS);
@@ -166,9 +173,22 @@ function refreshCameraBasis() {
 function updateCameraProjection() {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const aspect = w / Math.max(1, h);
   renderer.setSize(w, h, false);
-  camera.aspect = w / Math.max(1, h);
-  camera.fov = w / Math.max(1, h) < 0.72 ? 42 : 36;
+  camera.aspect = aspect;
+  if (aspect < 0.78) {
+    // Wider FOV and a modest pull-back keep the basket readable while
+    // opening a full-width left/right track on portrait phones.
+    camera.fov = 64;
+    CAM_POS.set(17.6, 4.9, 2.15);
+    CAM_LOOK.set(0, 2.05, 0);
+    basketBaseScale = 0.74;
+  } else {
+    camera.fov = 36;
+    CAM_POS.set(13.7, 4.25, 1.85);
+    CAM_LOOK.set(0, 1.92, 0);
+    basketBaseScale = 0.82;
+  }
   camera.updateProjectionMatrix();
   refreshCameraBasis();
 }
@@ -490,6 +510,7 @@ function makeBasket() {
 }
 
 const basket = makeBasket();
+basket.scale.setScalar(basketBaseScale);
 scene.add(basket);
 
 const previewEggs = [];
@@ -521,19 +542,13 @@ let basketBounce = 0;
 let playHalfWidth = 4.4;
 let lastMs = performance.now();
 let hueTick = 0;
+let spawnSide = Math.random() < 0.5 ? -1 : 1;
+let patternLeft = 0;
+let patternKind = 'mix';
 
 const keys = { left: false, right: false };
 let pointerFollow = false;
-let holdDir = 0;
 let pointerId = null;
-let pointerStartX = 0;
-let pointerMoved = false;
-
-const raycaster = new THREE.Raycaster();
-const pointerNdc = new THREE.Vector2();
-const catchPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -CATCH_Y);
-const hitPoint = new THREE.Vector3();
-const tmpVec = new THREE.Vector3();
 
 let spawnY = SPAWN_Y;
 
@@ -546,7 +561,7 @@ function projectToScreen(world) {
 }
 
 function offsetFitsOnScreen(offset, marginPx) {
-  const rim = 1.34;
+  const rim = BASKET_RIM * basketBaseScale;
   for (const side of [-rim, rim]) {
     const screen = projectToScreen(axisPoint(offset + side, 0, 0.9, new THREE.Vector3()));
     if (screen.x < marginPx || screen.x > window.innerWidth - marginPx) return false;
@@ -555,15 +570,15 @@ function offsetFitsOnScreen(offset, marginPx) {
 }
 
 function playHalfWidthForView() {
-  const marginPx = window.innerWidth < 720 ? 22 : 28;
+  const marginPx = isPortraitView() ? 10 : window.innerWidth < 720 ? 18 : 28;
   let lo = 0.55;
-  let hi = 8;
+  let hi = isPortraitView() ? 12 : 8;
   for (let i = 0; i < 18; i += 1) {
     const mid = (lo + hi) * 0.5;
     if (offsetFitsOnScreen(mid, marginPx) && offsetFitsOnScreen(-mid, marginPx)) lo = mid;
     else hi = mid;
   }
-  return Math.max(1.15, lo);
+  return Math.max(isPortraitView() ? 2.4 : 1.35, lo);
 }
 
 function computeSpawnY() {
@@ -582,6 +597,7 @@ function computeSpawnY() {
 function refreshPlayfieldMetrics() {
   playHalfWidth = playHalfWidthForView();
   spawnY = computeSpawnY();
+  basket.scale.setScalar(basketBaseScale);
 }
 
 refreshPlayfieldMetrics();
@@ -600,11 +616,12 @@ function setBasketOnAxis(offset) {
   basket.position.y = 0;
 }
 
-function pointerToOffset(clientX, clientY) {
-  pointerNdc.set((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
-  raycaster.setFromCamera(pointerNdc, camera);
-  if (!raycaster.ray.intersectPlane(catchPlane, hitPoint)) return basketTarget;
-  return hitPoint.x * camRight.x + hitPoint.z * camRight.z;
+function pointerToOffset(clientX) {
+  // Map the full screen width onto the playable track so a finger swipe
+  // travels the whole left/right range with 1:1 tracking.
+  const pad = isPortraitView() ? 8 : 16;
+  const t = clamp((clientX - pad) / Math.max(1, window.innerWidth - pad * 2), 0, 1);
+  return lerp(-playHalfWidth, playHalfWidth, t);
 }
 
 function renderLives() {
@@ -708,38 +725,75 @@ function spawnPreviewEggs() {
   });
 }
 
+function difficulty() {
+  const timeRamp = 1 - Math.exp(-elapsed / 11);
+  const scoreRamp = 1 - Math.exp(-score / 16);
+  return clamp(0.16 + timeRamp * 0.52 + scoreRamp * 0.42, 0, 1);
+}
+
 function pickKind() {
-  const ramp = 1 - Math.exp(-elapsed / 38);
+  const ramp = difficulty();
   const roll = Math.random();
-  const badChance = lerp(0.05, 0.22, ramp);
-  const goldChance = 0.07;
-  const carrotChance = 0.08;
+  const badChance = lerp(0.12, 0.36, ramp);
+  const goldChance = 0.06;
+  const carrotChance = 0.07;
   if (roll < goldChance) return 'gold';
   if (roll < goldChance + carrotChance) return 'carrot';
   if (roll < goldChance + carrotChance + badChance) return 'bad';
   return 'egg';
 }
 
-function spawnItem() {
-  const kind = pickKind();
+function nextSpawnOffset(forceSide) {
+  const ramp = difficulty();
+  if (forceSide) {
+    spawnSide = forceSide;
+  } else if (patternLeft <= 0) {
+    const roll = Math.random();
+    if (roll < 0.34 + ramp * 0.22) {
+      patternKind = 'alternate';
+      patternLeft = 3 + Math.floor(ramp * 4);
+    } else if (roll < 0.5 + ramp * 0.16) {
+      patternKind = 'edges';
+      patternLeft = 2 + Math.floor(ramp * 2);
+    } else {
+      patternKind = 'mix';
+      patternLeft = 1 + Math.floor(Math.random() * 2);
+    }
+  }
+
+  if (!forceSide) patternLeft -= 1;
+
+  if (forceSide || patternKind === 'alternate' || patternKind === 'edges') {
+    if (!forceSide) spawnSide *= -1;
+    const reach = patternKind === 'edges' || forceSide ? 0.9 : 0.76;
+    const far = playHalfWidth * reach;
+    return clamp(spawnSide * far + rand(-0.16, 0.16), -playHalfWidth + 0.28, playHalfWidth - 0.28);
+  }
+
+  return rand(-playHalfWidth + 0.32, playHalfWidth - 0.32);
+}
+
+function spawnItem(opts = {}) {
+  const kind = opts.kind || pickKind();
   const vis = kind === 'carrot' ? makeCarrotVisual() : makeEggVisual(kind, (hueSeed + score * 22 + items.length * 17) % 360, (score + items.length) % 5);
-  const offset = rand(-playHalfWidth + 0.4, playHalfWidth - 0.4);
+  const offset = opts.offset ?? nextSpawnOffset(opts.side);
   const depth = rand(-0.42, 0.42);
   const p = axisPoint(offset, depth, spawnY + rand(0, 0.35));
   vis.mesh.position.copy(p);
   vis.mesh.rotation.y = rand(0, Math.PI * 2);
   scene.add(vis.mesh);
 
-  const ramp = 1 - Math.exp(-elapsed / 38);
+  const ramp = difficulty();
   items.push({
     ...vis,
     kind,
     offset,
     depth,
-    vy: lerp(3.15, 8.1, ramp) * rand(0.92, 1.08),
-    spin: rand(-1.4, 1.4),
+    vy: lerp(4.85, 11.4, ramp) * rand(0.94, 1.08),
+    spin: rand(-1.6, 1.6),
     caught: false
   });
+  return offset;
 }
 
 function initPreview() {
@@ -780,10 +834,13 @@ function startGame() {
   lives = MAX_LIVES;
   combo = 0;
   elapsed = 0;
-  spawnTimer = 0.35;
+  spawnTimer = 0.18;
   timeScale = 1;
   slowTimer = 0;
   shake = 0;
+  spawnSide = Math.random() < 0.5 ? -1 : 1;
+  patternLeft = 0;
+  patternKind = 'mix';
   refreshPlayfieldMetrics();
   basketOffset = 0;
   basketTarget = 0;
@@ -798,14 +855,16 @@ function startGame() {
   overlayEl.classList.remove('has-score');
   overlayEl.classList.add('is-hidden');
   document.body.classList.remove('is-slow');
-  spawnItem();
+  const firstSide = spawnSide;
+  spawnItem({ side: firstSide });
+  spawnItem({ side: -firstSide });
 }
 
 function triggerGameOver() {
   if (state === 'gameover') return;
   state = 'gameover';
   pointerFollow = false;
-  holdDir = 0;
+  pointerId = null;
   timeScale = 1;
   slowTimer = 0;
   document.body.classList.remove('is-slow');
@@ -914,35 +973,37 @@ window.addEventListener('pointerdown', (e) => {
   }
   if (state !== 'playing') return;
   pointerId = e.pointerId;
-  pointerStartX = e.clientX;
-  pointerMoved = false;
   pointerFollow = true;
-  basketTarget = clamp(pointerToOffset(e.clientX, e.clientY), -playHalfWidth, playHalfWidth);
-  const edge = window.innerWidth * 0.22;
-  if (e.clientX < edge) holdDir = -1;
-  else if (e.clientX > window.innerWidth - edge) holdDir = 1;
-  else holdDir = 0;
+  basketTarget = clamp(pointerToOffset(e.clientX), -playHalfWidth, playHalfWidth);
+  basketOffset = basketTarget;
+  setBasketOnAxis(basketOffset);
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // Capture is optional; tracking still works from window listeners.
+  }
 });
 
 window.addEventListener('pointermove', (e) => {
   if (state !== 'playing') return;
   if (e.pointerType === 'mouse' || pointerFollow) {
-    if (Math.abs(e.clientX - pointerStartX) > 8) pointerMoved = true;
     pointerFollow = true;
-    basketTarget = clamp(pointerToOffset(e.clientX, e.clientY), -playHalfWidth, playHalfWidth);
+    basketTarget = clamp(pointerToOffset(e.clientX), -playHalfWidth, playHalfWidth);
+    if (e.pointerType !== 'mouse' || pointerId !== null) {
+      basketOffset = basketTarget;
+      setBasketOnAxis(basketOffset);
+    }
   }
 });
 
 window.addEventListener('pointerup', (e) => {
   if (pointerId !== null && e.pointerId !== pointerId) return;
   pointerFollow = false;
-  holdDir = 0;
   pointerId = null;
 });
 
 window.addEventListener('pointercancel', () => {
   pointerFollow = false;
-  holdDir = 0;
   pointerId = null;
 });
 
@@ -951,14 +1012,17 @@ function updateBasket(dt) {
   let dir = 0;
   if (keys.left) dir -= 1;
   if (keys.right) dir += 1;
-  if (holdDir && !pointerMoved) dir = holdDir;
 
-  if (dir !== 0) {
-    basketTarget = clamp(basketTarget + dir * 7.4 * dt, -playHalfWidth, playHalfWidth);
+  if (dir !== 0 && !pointerFollow) {
+    basketTarget = clamp(basketTarget + dir * 11.2 * dt, -playHalfWidth, playHalfWidth);
   }
 
   const prev = basketOffset;
-  basketOffset = damp(basketOffset, basketTarget, 14, dt);
+  if (pointerFollow) {
+    basketOffset = basketTarget;
+  } else {
+    basketOffset = damp(basketOffset, basketTarget, 22, dt);
+  }
   basketVel = (basketOffset - prev) / Math.max(dt, 0.001);
   setBasketOnAxis(basketOffset);
 
@@ -968,11 +1032,15 @@ function updateBasket(dt) {
 
   basketBounce = Math.max(0, basketBounce - dt * 4.2);
   const squash = 1 + Math.sin(basketBounce * Math.PI) * 0.08;
-  basket.scale.set(1 + (1 - squash) * 0.4, squash, 1 + (1 - squash) * 0.4);
+  basket.scale.set(
+    basketBaseScale * (1 + (1 - squash) * 0.4),
+    basketBaseScale * squash,
+    basketBaseScale * (1 + (1 - squash) * 0.4)
+  );
 }
 
 function updateItems(dt) {
-  const catchR = 1.12;
+  const catchR = CATCH_R_BASE * basketBaseScale;
   for (let i = items.length - 1; i >= 0; i -= 1) {
     const item = items[i];
     item.mesh.position.y -= item.vy * dt;
@@ -993,14 +1061,22 @@ function updateItems(dt) {
       dist < catchR
     ) {
       catchItem(item);
+      if (state !== 'playing') break;
       disposeItem(item);
       items.splice(i, 1);
       continue;
     }
 
     if (item.mesh.position.y < GROUND_HIT_Y) {
-      if (state === 'playing' && (item.kind === 'egg' || item.kind === 'gold')) combo = 0;
-      updateComboHud();
+      if (state === 'playing' && (item.kind === 'egg' || item.kind === 'gold')) {
+        spawnPopup(item.mesh.position.clone(), 'MISS', 'bad');
+        spawnParticles(item.mesh.position.clone(), 0xc9b8a4, 8, 0.7);
+        loseLife();
+        if (state !== 'playing') break;
+      } else if (state === 'playing' && item.kind === 'carrot') {
+        combo = 0;
+        updateComboHud();
+      }
       disposeItem(item);
       items.splice(i, 1);
     }
@@ -1048,12 +1124,18 @@ function tick(now) {
   if (state === 'playing') {
     elapsed += dt;
     spawnTimer -= dt;
-    const ramp = 1 - Math.exp(-elapsed / 38);
-    const interval = lerp(1.12, 0.36, ramp);
+    const ramp = difficulty();
+    const interval = lerp(0.7, 0.24, ramp);
     if (spawnTimer <= 0) {
-      spawnItem();
-      if (ramp > 0.55 && Math.random() < 0.28) spawnItem();
-      spawnTimer = interval * rand(0.82, 1.12);
+      const firstOffset = spawnItem();
+      if (ramp > 0.2 && Math.random() < 0.22 + ramp * 0.34) {
+        const pairSide = firstOffset >= 0 ? -1 : 1;
+        spawnItem({
+          side: pairSide,
+          kind: Math.random() < lerp(0.18, 0.42, ramp) ? 'bad' : undefined
+        });
+      }
+      spawnTimer = interval * rand(0.78, 1.08);
     }
     updateBasket(dt);
     updateItems(dt);
